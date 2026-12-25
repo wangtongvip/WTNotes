@@ -10,7 +10,6 @@ void main() {
     });
 
     test('SystemClock 返回当前时间', () {
-      
       final before = DateTime.now();
       final now = const SystemClock().now();
       final after = DateTime.now();
