@@ -1,0 +1,16 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: Q0DeR-MaG1C-BrAnCh-Fo2-NoN-GiT-Or-No-C0MmIt
+nodes_managed: true
+exported_at: "2026-12-23T05:46:13Z"
+modules:
+    "":
+        dir_name: 跨平台待办事项 App 设计规格
+        title: 跨平台待办事项 App 设计规格
+        scope:
+            - docs/specs/2026-12-23-todo-app-design.md
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
