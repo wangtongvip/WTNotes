@@ -59,6 +59,7 @@ void main() {
       expect(a.updatedAt, now);
       expect(a.status, TodoStatus.active);
       expect(a.completedAt, isNull);
+      expect(a.completedPosition, isNull);
     });
 
     test('标题去空格后为空时失败', () async {
@@ -178,6 +179,7 @@ void main() {
       expect(updated.status, TodoStatus.done);
       expect(updated.position, completed.position);
       expect(updated.completedAt, completed.completedAt);
+      expect(updated.completedPosition, completed.completedPosition);
     });
 
     test('可清除备注、截止日期与分类', () async {
@@ -239,6 +241,19 @@ void main() {
       expect((await repo.listCompleted()).valueOrNull!.length, 1);
     });
 
+    test('完成后追加 completedPosition，新完成事项排在已完成列表最前', () async {
+      final a = await createOne(title: 'A');
+      final b = await createOne(title: 'B');
+
+      final completedA = (await repo.complete(a.id)).valueOrNull!;
+      final completedB = (await repo.complete(b.id)).valueOrNull!;
+
+      expect(completedA.completedPosition, 1024);
+      expect(completedB.completedPosition, 2048);
+      final list = (await repo.listCompleted()).valueOrNull!;
+      expect(list.map((e) => e.title), ['B', 'A']);
+    });
+
     test('不存在时返回 NotFoundException', () async {
       expect(errorOf(await repo.complete('missing')), isA<NotFoundException>());
     });
@@ -254,6 +269,7 @@ void main() {
 
       expect(reopened.status, TodoStatus.active);
       expect(reopened.completedAt, isNull);
+      expect(reopened.completedPosition, isNull);
       expect(reopened.position, a.position);
       final active = (await repo.listActive()).valueOrNull!;
       expect(active.map((e) => e.title), ['A', 'B']);
@@ -429,6 +445,154 @@ void main() {
       expect(logs.length, before + 1);
       expect(logs.last.op, ChangeOp.update);
       expect(logs.last.entityId, b.id);
+    });
+  });
+
+  group('moveCompleted', () {
+    Future<(TodoItem, TodoItem, TodoItem)> completedThree() async {
+      final a = await createOne(title: 'A');
+      final b = await createOne(title: 'B');
+      final c = await createOne(title: 'C');
+      await repo.complete(a.id);
+      await repo.complete(b.id);
+      await repo.complete(c.id);
+      return (a, b, c);
+    }
+
+    Future<List<String>> completedTitles() async =>
+        (await repo.listCompleted()).valueOrNull!.map((e) => e.title).toList();
+
+    test('移到列表顶部时取上方最大值加 gap', () async {
+      final (a, _, _) = await completedThree();
+      expect(await completedTitles(), ['C', 'B', 'A']);
+
+      expect(
+        (await repo.moveCompleted(id: a.id, newIndex: 0)).isSuccess,
+        isTrue,
+      );
+
+      expect(await completedTitles(), ['A', 'C', 'B']);
+      final moved = (await repo.getById(a.id)).valueOrNull!;
+      expect(moved.completedPosition, 4096);
+    });
+
+    test('移到列表底部时取下方最小值的一半', () async {
+      final (_, _, c) = await completedThree();
+
+      expect(
+        (await repo.moveCompleted(id: c.id, newIndex: 2)).isSuccess,
+        isTrue,
+      );
+
+      expect(await completedTitles(), ['B', 'A', 'C']);
+      final moved = (await repo.getById(c.id)).valueOrNull!;
+      expect(moved.completedPosition, 512);
+    });
+
+    test('移到两项之间时取中点', () async {
+      final (a, _, _) = await completedThree();
+
+      expect(
+        (await repo.moveCompleted(id: a.id, newIndex: 1)).isSuccess,
+        isTrue,
+      );
+
+      expect(await completedTitles(), ['C', 'A', 'B']);
+      final moved = (await repo.getById(a.id)).valueOrNull!;
+      expect(moved.completedPosition, 2560);
+    });
+
+    test('重排已完成不改变活跃 position，撤销完成后回到原位置', () async {
+      final (a, b, c) = await completedThree();
+      final originalPosition = a.position;
+
+      await repo.moveCompleted(id: a.id, newIndex: 0);
+      final moved = (await repo.getById(a.id)).valueOrNull!;
+      expect(moved.position, originalPosition);
+
+      final reopened = (await repo.reopen(a.id)).valueOrNull!;
+      expect(reopened.status, TodoStatus.active);
+      expect(reopened.completedPosition, isNull);
+      expect(reopened.position, originalPosition);
+
+      await repo.reopen(b.id);
+      await repo.reopen(c.id);
+      expect((await repo.listActive()).valueOrNull!.map((e) => e.title), [
+        'A',
+        'B',
+        'C',
+      ]);
+    });
+
+    test('newIndex 越界时返回 InvalidArgumentException', () async {
+      final (_, _, c) = await completedThree();
+
+      expect(
+        errorOf(await repo.moveCompleted(id: c.id, newIndex: 3)),
+        isA<InvalidArgumentException>(),
+      );
+      expect(
+        errorOf(await repo.moveCompleted(id: c.id, newIndex: -1)),
+        isA<InvalidArgumentException>(),
+      );
+    });
+
+    test('事项不存在或未完成时返回 NotFoundException', () async {
+      final active = await createOne(title: 'D');
+      final (a, _, _) = await completedThree();
+
+      expect(
+        errorOf(await repo.moveCompleted(id: active.id, newIndex: 0)),
+        isA<NotFoundException>(),
+      );
+      expect(
+        errorOf(await repo.moveCompleted(id: 'missing', newIndex: 0)),
+        isA<NotFoundException>(),
+      );
+      expect(
+        (await repo.moveCompleted(id: a.id, newIndex: 0)).isSuccess,
+        isTrue,
+      );
+    });
+
+    test('写入一条 update 变更日志', () async {
+      final (a, _, _) = await completedThree();
+      final before = (await changeLogDao.listAll(db)).length;
+
+      await repo.moveCompleted(id: a.id, newIndex: 0);
+
+      final logs = await changeLogDao.listAll(db);
+      expect(logs.length, before + 1);
+      expect(logs.last.op, ChangeOp.update);
+      expect(logs.last.entityId, a.id);
+    });
+
+    test('邻居缺少 completed_position 时按顺序整体重排', () async {
+      final a = await createOne(title: 'A');
+      final b = await createOne(title: 'B');
+      await repo.complete(a.id);
+      await repo.complete(b.id);
+      await db.update(
+        'todo_items',
+        {'completed_position': null},
+        where: 'id = ?',
+        whereArgs: [b.id],
+      );
+      expect(await completedTitles(), ['A', 'B']);
+      final before = (await changeLogDao.listAll(db)).length;
+
+      expect(
+        (await repo.moveCompleted(id: a.id, newIndex: 1)).isSuccess,
+        isTrue,
+      );
+
+      expect(await completedTitles(), ['B', 'A']);
+      final movedB = (await repo.getById(b.id)).valueOrNull!;
+      final movedA = (await repo.getById(a.id)).valueOrNull!;
+      expect(movedB.completedPosition, 2048);
+      expect(movedA.completedPosition, 1024);
+      final logs = (await changeLogDao.listAll(db)).sublist(before);
+      expect(logs.map((e) => e.entityId), [b.id]);
     });
   });
 }

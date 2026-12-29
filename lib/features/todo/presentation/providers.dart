@@ -274,6 +274,11 @@ class TodoActions {
     required int newIndex,
   }) => _run((repo) => repo.moveActive(id: id, newIndex: newIndex));
 
+  Future<Result<void>> moveCompleted({
+    required String id,
+    required int newIndex,
+  }) => _run((repo) => repo.moveCompleted(id: id, newIndex: newIndex));
+
   Future<Result<T>> _run<T>(
     Future<Result<T>> Function(TodoRepository) action,
   ) async {

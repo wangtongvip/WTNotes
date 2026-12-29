@@ -113,6 +113,9 @@ class TodoRepositoryImpl implements TodoRepository {
       final updated = existing.copyWith(
         status: TodoStatus.done,
         completedAt: now,
+        completedPosition: PositionHelper.append(
+          await dao.maxCompletedPosition(txn),
+        ),
         updatedAt: now,
       );
       await dao.updateRow(txn, updated);
@@ -129,6 +132,7 @@ class TodoRepositoryImpl implements TodoRepository {
       final updated = existing.copyWith(
         status: TodoStatus.active,
         completedAt: null,
+        completedPosition: null,
         updatedAt: now,
       );
       await dao.updateRow(txn, updated);
@@ -242,6 +246,69 @@ class TodoRepositoryImpl implements TodoRepository {
         final current = reordered[i];
         if (current.position == positions[i]) continue;
         await dao.updatePosition(
+          txn,
+          id: current.id,
+          position: positions[i],
+          at: now,
+        );
+        await _log(txn, current.id, ChangeOp.update, now);
+      }
+    });
+  });
+
+  @override
+  Future<Result<void>> moveCompleted({
+    required String id,
+    required int newIndex,
+  }) => _guard(() async {
+    final now = clock.now();
+    await db.transaction((txn) async {
+      final all = await dao.queryAllCompleted(txn);
+      final currentIndex = all.indexWhere((e) => e.id == id);
+      if (currentIndex < 0) {
+        throw NotFoundException('事项不存在或未完成: $id');
+      }
+
+      if (newIndex < 0 || newIndex > all.length - 1) {
+        throw InvalidArgumentException('newIndex 越界: $newIndex');
+      }
+
+      final reordered = List<TodoItem>.from(all)
+        ..removeAt(currentIndex)
+        ..insert(newIndex, all[currentIndex]);
+
+      // completed_position 降序展示：越靠前数值越大。
+      // 列表中新位置的上方项为高值 [above]，下方项为低值 [below]。
+      final above = newIndex > 0
+          ? reordered[newIndex - 1].completedPosition
+          : null;
+      final below = newIndex < reordered.length - 1
+          ? reordered[newIndex + 1].completedPosition
+          : null;
+      final missingNeighbor =
+          (newIndex > 0 && above == null) ||
+          (newIndex < reordered.length - 1 && below == null);
+      final position = missingNeighbor
+          ? null
+          : PositionHelper.between(below, above);
+
+      if (position != null) {
+        await dao.updateCompletedPosition(
+          txn,
+          id: id,
+          position: position,
+          at: now,
+        );
+        await _log(txn, id, ChangeOp.update, now);
+        return;
+      }
+
+      final positions = PositionHelper.rebalanced(reordered.length).reversed
+          .toList(growable: false);
+      for (var i = 0; i < reordered.length; i++) {
+        final current = reordered[i];
+        if (current.completedPosition == positions[i]) continue;
+        await dao.updateCompletedPosition(
           txn,
           id: current.id,
           position: positions[i],

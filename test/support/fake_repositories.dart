@@ -25,9 +25,20 @@ class FakeTodoRepository implements TodoRepository {
 
   List<TodoItem> get _completed =>
       _items.where((e) => !e.isDeleted && e.status == TodoStatus.done).toList()
-        ..sort(
-          (a, b) => (b.completedAt ?? _now).compareTo(a.completedAt ?? _now),
-        );
+        ..sort((a, b) {
+          final ap = a.completedPosition;
+          final bp = b.completedPosition;
+          if (ap != null && bp == null) return -1;
+          if (ap == null && bp != null) return 1;
+          if (ap != null && bp != null) {
+            final byPosition = bp.compareTo(ap);
+            if (byPosition != 0) return byPosition;
+          }
+          final byTime = (b.completedAt ?? _now).compareTo(
+            a.completedAt ?? _now,
+          );
+          return byTime != 0 ? byTime : a.id.compareTo(b.id);
+        });
 
   List<TodoItem> get _deleted =>
       _items.where((e) => e.isDeleted).toList()..sort((a, b) {
@@ -151,9 +162,14 @@ class FakeTodoRepository implements TodoRepository {
   Future<Result<TodoItem>> complete(String id) async {
     try {
       final existing = _require(id);
+      final maxPosition = _completed
+          .map((e) => e.completedPosition)
+          .whereType<int>()
+          .fold(0, (max, value) => value > max ? value : max);
       final updated = existing.copyWith(
         status: TodoStatus.done,
         completedAt: _now,
+        completedPosition: PositionHelper.append(maxPosition),
         updatedAt: _now,
       );
       _replace(updated);
@@ -170,6 +186,7 @@ class FakeTodoRepository implements TodoRepository {
       final updated = existing.copyWith(
         status: TodoStatus.active,
         completedAt: null,
+        completedPosition: null,
         updatedAt: _now,
       );
       _replace(updated);
@@ -254,6 +271,34 @@ class FakeTodoRepository implements TodoRepository {
       final positions = PositionHelper.rebalanced(reordered.length);
       for (var i = 0; i < reordered.length; i++) {
         _replace(reordered[i].copyWith(position: positions[i]));
+      }
+      return const Success(null);
+    } catch (error) {
+      return Failure(error);
+    }
+  }
+
+  @override
+  Future<Result<void>> moveCompleted({
+    required String id,
+    required int newIndex,
+  }) async {
+    try {
+      final all = _completed;
+      final currentIndex = all.indexWhere((e) => e.id == id);
+      if (currentIndex < 0) {
+        return Failure(NotFoundException('事项不存在或未完成: $id'));
+      }
+      if (newIndex < 0 || newIndex > all.length - 1) {
+        return Failure(InvalidArgumentException('newIndex 越界: $newIndex'));
+      }
+      final reordered = List<TodoItem>.from(all)
+        ..removeAt(currentIndex)
+        ..insert(newIndex, all[currentIndex]);
+      final positions = PositionHelper.rebalanced(reordered.length).reversed
+          .toList(growable: false);
+      for (var i = 0; i < reordered.length; i++) {
+        _replace(reordered[i].copyWith(completedPosition: positions[i]));
       }
       return const Success(null);
     } catch (error) {

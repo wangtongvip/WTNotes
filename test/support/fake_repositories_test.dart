@@ -17,6 +17,55 @@ void main() {
   }) async =>
       (await repo.create(title: title, categoryId: categoryId)).valueOrNull!;
 
+  group('FakeTodoRepository 已完成排序', () {
+    test('complete 追加 completedPosition，新完成在前，reopen 清空', () async {
+      final repo = FakeTodoRepository();
+      final a = await create(repo, 'A');
+      final b = await create(repo, 'B');
+      await repo.complete(a.id);
+      await repo.complete(b.id);
+
+      final list = (await repo.listCompleted()).valueOrNull!;
+      expect(list.map((e) => e.title), ['B', 'A']);
+      expect(list.map((e) => e.completedPosition), [2048, 1024]);
+
+      final reopened = (await repo.reopen(a.id)).valueOrNull!;
+      expect(reopened.completedPosition, isNull);
+    });
+
+    test('moveCompleted 调整已完成顺序且不影响活跃 position', () async {
+      final repo = FakeTodoRepository();
+      final a = await create(repo, 'A');
+      final b = await create(repo, 'B');
+      final c = await create(repo, 'C');
+      await repo.complete(a.id);
+      await repo.complete(b.id);
+      await repo.complete(c.id);
+
+      expect(
+        (await repo.moveCompleted(id: a.id, newIndex: 0)).isSuccess,
+        isTrue,
+      );
+      final completed = (await repo.listCompleted()).valueOrNull!;
+      expect(completed.map((e) => e.title), ['A', 'C', 'B']);
+      expect(completed.map((e) => e.position), [
+        a.position,
+        c.position,
+        b.position,
+      ]);
+
+      final active = await create(repo, 'D');
+      expect(
+        errorOf(await repo.moveCompleted(id: active.id, newIndex: 0)),
+        isA<NotFoundException>(),
+      );
+      expect(
+        errorOf(await repo.moveCompleted(id: a.id, newIndex: 3)),
+        isA<InvalidArgumentException>(),
+      );
+    });
+  });
+
   group('FakeTodoRepository 回收站', () {
     test('listDeleted 只返回已删除事项', () async {
       final repo = FakeTodoRepository();

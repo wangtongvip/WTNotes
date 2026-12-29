@@ -15,6 +15,7 @@ import 'package:wtnotes/features/todo/presentation/todo_list_view.dart';
 import 'package:wtnotes/features/todo/presentation/trash_list_view.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/app_search_field.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/category_chip_bar.dart';
+import 'package:wtnotes/features/todo/presentation/widgets/reorder_drag_handle.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/todo_card.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/trash_card.dart';
 import 'package:wtnotes/main.dart';
@@ -129,10 +130,24 @@ void main() {
     ),
   );
 
+  Finder completedSearchField() => inCompletedPage(
+    find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(TextField),
+    ),
+  );
+
   /// 写操作后会触发 400ms 防抖的提醒重排，需要推进时钟。
   Future<void> settleSync(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> completeTodoAt(WidgetTester tester, int index) async {
+    await tester.tap(todoCheckCircle().at(index));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '标记完成'));
+    await settleSync(tester);
   }
 
   Finder todoSearchField() => inTodoPage(
@@ -305,6 +320,65 @@ void main() {
     await settleSync(tester);
 
     expect(find.text('还没有完成的事项'), findsOneWidget);
+  });
+
+  testWidgets('待办与已完成列表未筛选时展示拖拽手柄，筛选时隐藏', (tester) async {
+    await pumpApp(tester);
+    await createTodo(tester, title: '写周报');
+    await createTodo(tester, title: '买牛奶');
+
+    expect(inTodoPage(find.byType(ReorderDragHandle)), findsNWidgets(2));
+    await tester.enterText(todoSearchField(), '周报');
+    await settleSearch(tester);
+    expect(inTodoPage(find.byType(ReorderDragHandle)), findsNothing);
+    await tester.tap(inTodoPage(find.byIcon(Icons.close_rounded)));
+    await tester.pumpAndSettle();
+
+    await completeTodoAt(tester, 0);
+    await completeTodoAt(tester, 0);
+    await tester.tap(inNavBar(find.text('已完成')));
+    await tester.pumpAndSettle();
+
+    expect(inCompletedPage(find.byType(TodoCard)), findsNWidgets(2));
+    expect(inCompletedPage(find.byType(ReorderDragHandle)), findsNWidgets(2));
+
+    await tester.enterText(completedSearchField(), '写周报');
+    await settleSearch(tester);
+    expect(inCompletedPage(find.byType(TodoCard)), findsOneWidget);
+    expect(inCompletedPage(find.byType(ReorderDragHandle)), findsNothing);
+  });
+
+  testWidgets('已完成列表可拖拽调整顺序', (tester) async {
+    await pumpApp(tester);
+    await createTodo(tester, title: 'A');
+    await createTodo(tester, title: 'B');
+    await completeTodoAt(tester, 0);
+    await completeTodoAt(tester, 0);
+
+    await tester.tap(inNavBar(find.text('已完成')));
+    await tester.pumpAndSettle();
+    expect(inCompletedPage(find.byType(TodoCard)), findsNWidgets(2));
+    final cardsBefore = tester
+        .widgetList<TodoCard>(inCompletedPage(find.byType(TodoCard)))
+        .map((c) => c.item.title)
+        .toList();
+    expect(cardsBefore, ['B', 'A']);
+
+    final handles = inCompletedPage(find.byType(ReorderDragHandle));
+    final drag = await tester.startGesture(tester.getCenter(handles.last));
+    await tester.pump(const Duration(milliseconds: 100));
+    await drag.moveTo(
+      tester.getCenter(inCompletedPage(find.byType(TodoCard)).first),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await drag.up();
+    await settleSync(tester);
+
+    final cardsAfter = tester
+        .widgetList<TodoCard>(inCompletedPage(find.byType(TodoCard)))
+        .map((c) => c.item.title)
+        .toList();
+    expect(cardsAfter, ['A', 'B']);
   });
 
   testWidgets('删除按钮常驻，触屏设备无需 hover 也能删除', (tester) async {

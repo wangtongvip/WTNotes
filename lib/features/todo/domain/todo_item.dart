@@ -17,6 +17,7 @@ class TodoItem {
     this.dueDate,
     this.categoryId,
     this.completedAt,
+    this.completedPosition,
     this.deletedAt,
   });
 
@@ -28,6 +29,10 @@ class TodoItem {
   final String? categoryId;
   final int position;
   final DateTime? completedAt;
+
+  /// 已完成列表中的手动排序位置：越大越靠前（降序展示）。
+  /// null 表示未手动排序（如旧数据或旧备份），按完成时间倒序兜底。
+  final int? completedPosition;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -45,6 +50,7 @@ class TodoItem {
     Object? categoryId = _unset,
     int? position,
     Object? completedAt = _unset,
+    Object? completedPosition = _unset,
     DateTime? updatedAt,
     Object? deletedAt = _unset,
   }) {
@@ -61,6 +67,9 @@ class TodoItem {
       completedAt: identical(completedAt, _unset)
           ? this.completedAt
           : completedAt as DateTime?,
+      completedPosition: identical(completedPosition, _unset)
+          ? this.completedPosition
+          : completedPosition as int?,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: identical(deletedAt, _unset)
@@ -81,6 +90,7 @@ class TodoItem {
           other.categoryId == categoryId &&
           other.position == position &&
           other.completedAt == completedAt &&
+          other.completedPosition == completedPosition &&
           other.createdAt == createdAt &&
           other.updatedAt == updatedAt &&
           other.deletedAt == deletedAt;
@@ -95,6 +105,7 @@ class TodoItem {
     categoryId,
     position,
     completedAt,
+    completedPosition,
     createdAt,
     updatedAt,
     deletedAt,

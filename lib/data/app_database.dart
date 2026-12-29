@@ -6,7 +6,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 class AppDatabase {
   AppDatabase._();
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String defaultFileName = 'wtnotes.db';
 
   /// 打开数据库。[path] 与 [factory] 缺省时使用 sqflite 默认实现与默认目录。
@@ -36,6 +36,7 @@ class AppDatabase {
         category_id TEXT,
         position INTEGER NOT NULL,
         completed_at INTEGER,
+        completed_position INTEGER,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER
@@ -131,6 +132,11 @@ class AppDatabase {
     }
     if (oldVersion < 3) {
       await _createItemReminderTable(db);
+    }
+    if (oldVersion < 4) {
+      await db.execute(
+        'ALTER TABLE todo_items ADD COLUMN completed_position INTEGER',
+      );
     }
   }
 }

@@ -55,4 +55,10 @@ abstract interface class TodoRepository {
 
   /// 在完整活跃列表中把 [id] 移动到 [newIndex] 位置。
   Future<Result<void>> moveActive({required String id, required int newIndex});
+
+  /// 在完整已完成列表中把 [id] 移动到 [newIndex] 位置。
+  Future<Result<void>> moveCompleted({
+    required String id,
+    required int newIndex,
+  });
 }

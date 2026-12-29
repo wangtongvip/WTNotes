@@ -13,6 +13,7 @@ TodoItem make({
   int position = 1024,
   String? categoryId,
   DateTime? completedAt,
+  int? completedPosition,
   DateTime? deletedAt,
 }) => TodoItem(
   id: id,
@@ -22,6 +23,7 @@ TodoItem make({
   categoryId: categoryId,
   position: position,
   completedAt: completedAt,
+  completedPosition: completedPosition,
   createdAt: DateTime(2026, 12, 23),
   updatedAt: DateTime(2026, 12, 23),
   deletedAt: deletedAt,
@@ -140,6 +142,75 @@ void main() {
       final list = await dao.queryCompleted(db);
       expect(list.map((e) => e.id), ['newer', 'older']);
     });
+
+    test('有 completed_position 时按降序展示，旧数据 null 排在最后', () async {
+      await insert(
+        make(
+          id: 'low',
+          status: TodoStatus.done,
+          completedAt: DateTime(2026, 12, 22),
+          completedPosition: 1024,
+        ),
+      );
+      await insert(
+        make(
+          id: 'high',
+          status: TodoStatus.done,
+          completedAt: DateTime(2026, 12, 20),
+          completedPosition: 3072,
+        ),
+      );
+      await insert(
+        make(
+          id: 'legacy',
+          status: TodoStatus.done,
+          completedAt: DateTime(2026, 12, 24),
+        ),
+      );
+      await insert(
+        make(
+          id: 'mid',
+          status: TodoStatus.done,
+          completedAt: DateTime(2026, 12, 21),
+          completedPosition: 2048,
+        ),
+      );
+
+      final list = await dao.queryCompleted(db);
+      expect(list.map((e) => e.id), ['high', 'mid', 'low', 'legacy']);
+    });
+  });
+
+  group('queryAllCompleted', () {
+    test('返回全部已完成事项，不含活跃与已删除事项', () async {
+      await insert(
+        make(
+          id: 'b',
+          status: TodoStatus.done,
+          completedPosition: 1024,
+          categoryId: 'c1',
+        ),
+      );
+      await insert(
+        make(
+          id: 'a',
+          status: TodoStatus.done,
+          completedPosition: 2048,
+          categoryId: 'c2',
+        ),
+      );
+      await insert(make(id: 'active'));
+      await insert(
+        make(
+          id: 'gone',
+          status: TodoStatus.done,
+          deletedAt: DateTime(2026, 12, 24),
+        ),
+      );
+
+      final list = await dao.queryAllCompleted(db);
+      expect(list.map((e) => e.id), ['a', 'b']);
+    });
   });
 
   group('queryAllActive', () {
@@ -177,6 +248,58 @@ void main() {
       );
 
       expect(await dao.maxActivePosition(db), 1024);
+    });
+  });
+
+  group('maxCompletedPosition', () {
+    test('空表返回 0', () async {
+      expect(await dao.maxCompletedPosition(db), 0);
+    });
+
+    test('忽略活跃、已删除与未排序的已完成事项', () async {
+      await insert(
+        make(id: 'done', status: TodoStatus.done, completedPosition: 2048),
+      );
+      await insert(
+        make(id: 'legacy', status: TodoStatus.done, completedPosition: null),
+      );
+      await insert(make(id: 'active', position: 9999));
+      await insert(
+        make(
+          id: 'gone',
+          status: TodoStatus.done,
+          completedPosition: 8888,
+          deletedAt: DateTime(2026, 12, 24),
+        ),
+      );
+
+      expect(await dao.maxCompletedPosition(db), 2048);
+    });
+  });
+
+  group('updateCompletedPosition', () {
+    test('更新 completed_position 并刷新 updated_at', () async {
+      await insert(
+        make(id: 'a', status: TodoStatus.done, completedPosition: 1024),
+      );
+      final at = DateTime(2026, 12, 25, 10);
+
+      final affected = await dao.updateCompletedPosition(
+        db,
+        id: 'a',
+        position: 4096,
+        at: at,
+      );
+
+      expect(affected, 1);
+      final row = (await db.query(
+        'todo_items',
+        where: 'id = ?',
+        whereArgs: ['a'],
+      )).single;
+      expect(row['completed_position'], 4096);
+      expect(row['position'], 1024);
+      expect(row['updated_at'], at.millisecondsSinceEpoch);
     });
   });
 

@@ -9,6 +9,7 @@ import 'package:wtnotes/features/todo/presentation/widgets/app_search_field.dart
 import 'package:wtnotes/features/todo/presentation/widgets/category_chip_bar.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/empty_state.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/overview_strip.dart';
+import 'package:wtnotes/features/todo/presentation/widgets/reorder_drag_handle.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/section_header.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/todo_card.dart';
 import 'package:wtnotes/ui/confirm_dialog.dart';
@@ -283,17 +284,7 @@ class _TodoListViewState extends ConsumerState<TodoListView> {
             onToggle: () => _toggle(item),
             onDelete: () => _delete(item),
             onEdit: () => widget.onEdit(item),
-            dragHandle: ReorderableDragStartListener(
-              index: index,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 2, top: 6),
-                child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: 18,
-                  color: context.palette.textFaint,
-                ),
-              ),
-            ),
+            dragHandle: ReorderDragHandle(index: index),
           ),
         );
       },

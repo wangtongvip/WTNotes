@@ -148,6 +148,7 @@ class BackupDocument {
     'categoryId': item.categoryId,
     'position': item.position,
     'completedAt': item.completedAt?.millisecondsSinceEpoch,
+    'completedPosition': item.completedPosition,
     'createdAt': item.createdAt.millisecondsSinceEpoch,
     'updatedAt': item.updatedAt.millisecondsSinceEpoch,
     'deletedAt': item.deletedAt?.millisecondsSinceEpoch,
@@ -162,6 +163,7 @@ class BackupDocument {
     categoryId: json['categoryId'] as String?,
     position: _readInt(json, 'position'),
     completedAt: _readNullableDate(json, 'completedAt'),
+    completedPosition: _readNullableInt(json, 'completedPosition'),
     createdAt: _readDate(json, 'createdAt'),
     updatedAt: _readDate(json, 'updatedAt'),
     deletedAt: _readNullableDate(json, 'deletedAt'),
@@ -271,6 +273,15 @@ class BackupDocument {
 
   static DateTime _readDate(Map<String, Object?> json, String field) =>
       DateTime.fromMillisecondsSinceEpoch(_readInt(json, field));
+
+  static int? _readNullableInt(Map<String, Object?> json, String field) {
+    final value = json[field];
+    if (value == null) return null;
+    if (value is! int) {
+      throw BackupFormatException('字段 $field 应为整数或 null');
+    }
+    return value;
+  }
 
   static DateTime? _readNullableDate(Map<String, Object?> json, String field) {
     final value = json[field];

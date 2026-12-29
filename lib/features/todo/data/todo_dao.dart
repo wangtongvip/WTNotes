@@ -29,13 +29,17 @@ class TodoDao {
   }) => _query(
     db,
     base: _completedBase,
-    orderBy: 'completed_at DESC, id ASC',
+    orderBy: 'completed_position IS NULL, completed_position DESC, completed_at DESC, id ASC',
     categoryId: categoryId,
     keyword: keyword,
   );
 
   /// 无过滤的活跃列表，供排序计算使用。
   Future<List<TodoItem>> queryAllActive(DatabaseExecutor db) => queryActive(db);
+
+  /// 无过滤的已完成列表，供排序计算使用。
+  Future<List<TodoItem>> queryAllCompleted(DatabaseExecutor db) =>
+      queryCompleted(db);
 
   /// 全部记录（含已软删除），供备份导出使用。
   Future<List<TodoItem>> queryAll(DatabaseExecutor db) async {
@@ -59,6 +63,14 @@ class TodoDao {
   Future<int> maxActivePosition(DatabaseExecutor db) async {
     final rows = await db.rawQuery(
       'SELECT MAX(position) AS m FROM todo_items WHERE $_activeBase',
+    );
+    return (rows.first['m'] as int?) ?? 0;
+  }
+
+  /// 已完成列表中最大的 completed_position；无已排序项时返回 0。
+  Future<int> maxCompletedPosition(DatabaseExecutor db) async {
+    final rows = await db.rawQuery(
+      'SELECT MAX(completed_position) AS m FROM todo_items WHERE $_completedBase',
     );
     return (rows.first['m'] as int?) ?? 0;
   }
@@ -103,6 +115,20 @@ class TodoDao {
     return db.update(
       'todo_items',
       {'position': position, 'updated_at': at.millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> updateCompletedPosition(
+    DatabaseExecutor db, {
+    required String id,
+    required int position,
+    required DateTime at,
+  }) {
+    return db.update(
+      'todo_items',
+      {'completed_position': position, 'updated_at': at.millisecondsSinceEpoch},
       where: 'id = ?',
       whereArgs: [id],
     );

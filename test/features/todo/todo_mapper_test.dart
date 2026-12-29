@@ -12,6 +12,7 @@ TodoItem full() => TodoItem(
   categoryId: 'c1',
   position: 2048,
   completedAt: DateTime(2026, 12, 23, 18, 30),
+  completedPosition: 4096,
   createdAt: DateTime(2026, 12, 20, 9),
   updatedAt: DateTime(2026, 12, 23, 18, 30),
   deletedAt: DateTime(2026, 12, 24, 8),
@@ -37,6 +38,7 @@ void main() {
       expect(row['due_date'], isNull);
       expect(row['category_id'], isNull);
       expect(row['completed_at'], isNull);
+      expect(row['completed_position'], isNull);
       expect(row['deleted_at'], isNull);
       expect(TodoMapper.fromRow(row), equals(sparse));
     });
@@ -52,6 +54,14 @@ void main() {
     test('dueDate 落库为本地零点的时间戳', () {
       final row = TodoMapper.toRow(full());
       expect(row['due_date'], DateTime(2026, 12, 25).millisecondsSinceEpoch);
+    });
+
+    test('completedPosition 落库到 completed_position', () {
+      expect(TodoMapper.toRow(full())['completed_position'], 4096);
+      expect(
+        TodoMapper.fromRow(TodoMapper.toRow(full())).completedPosition,
+        4096,
+      );
     });
   });
 }

@@ -6,12 +6,14 @@ import 'package:wtnotes/features/todo/presentation/providers.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/app_search_field.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/category_chip_bar.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/empty_state.dart';
+import 'package:wtnotes/features/todo/presentation/widgets/reorder_drag_handle.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/section_header.dart';
 import 'package:wtnotes/features/todo/presentation/widgets/todo_card.dart';
 import 'package:wtnotes/ui/confirm_dialog.dart';
 import 'package:wtnotes/ui/theme/app_theme.dart';
 
-/// 已完成页：按完成时间倒序，勾选可撤销完成。筛选条件与待办页互相独立。
+/// 已完成页：支持手动拖拽排序（默认按完成时间倒序），勾选可撤销完成。
+/// 筛选条件与待办页互相独立。
 class CompletedListView extends ConsumerStatefulWidget {
   const CompletedListView({super.key, required this.onEdit});
 
@@ -101,6 +103,17 @@ class _CompletedListViewState extends ConsumerState<CompletedListView> {
       ..showSnackBar(SnackBar(content: Text(message), width: 360));
   }
 
+  Future<void> _reorder(
+    List<TodoItem> items,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final result = await TodoActions(ref)
+        .moveCompleted(id: items[oldIndex].id, newIndex: newIndex);
+    if (!mounted) return;
+    result.fold(onSuccess: (_) {}, onFailure: (error) => _snack('移动失败：$error'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories =
@@ -180,12 +193,35 @@ class _CompletedListViewState extends ConsumerState<CompletedListView> {
                       );
               }
               final categoryMap = {for (final c in categories) c.id: c};
-              return ListView.builder(
+              if (!filter.isEmpty) {
+                return ListView.builder(
+                  padding: const EdgeInsets.only(bottom: AppTokens.s6),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppTokens.s2),
+                      child: TodoCard(
+                        item: item,
+                        category: categoryMap[item.categoryId],
+                        onToggle: () => _reopen(item),
+                        onDelete: () => _delete(item),
+                        onEdit: () => widget.onEdit(item),
+                      ),
+                    );
+                  },
+                );
+              }
+              return ReorderableListView.builder(
+                buildDefaultDragHandles: false,
                 padding: const EdgeInsets.only(bottom: AppTokens.s6),
                 itemCount: items.length,
+                onReorderItem: (oldIndex, newIndex) =>
+                    _reorder(items, oldIndex, newIndex),
                 itemBuilder: (context, index) {
                   final item = items[index];
                   return Padding(
+                    key: ValueKey(item.id),
                     padding: const EdgeInsets.only(bottom: AppTokens.s2),
                     child: TodoCard(
                       item: item,
@@ -193,6 +229,7 @@ class _CompletedListViewState extends ConsumerState<CompletedListView> {
                       onToggle: () => _reopen(item),
                       onDelete: () => _delete(item),
                       onEdit: () => widget.onEdit(item),
+                      dragHandle: ReorderDragHandle(index: index),
                     ),
                   );
                 },

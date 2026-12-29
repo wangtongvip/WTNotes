@@ -115,6 +115,68 @@ void main() {
       rows.map((r) => r['name'] as String),
       containsAll(['todo_items', 'item_reminders']),
     );
+    final columns = await migrated.rawQuery('PRAGMA table_info(todo_items)');
+    expect(
+      columns.map((r) => r['name'] as String),
+      contains('completed_position'),
+    );
+    expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+    await migrated.close();
+  });
+
+  test('从 schema 3 迁移时给 todo_items 补建 completed_position', () async {
+    final dir = await Directory.systemTemp.createTemp('wtnotes-migrate-v3');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/legacy.db';
+
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE todo_items (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              note TEXT,
+              status INTEGER NOT NULL DEFAULT 0,
+              due_date INTEGER,
+              category_id TEXT,
+              position INTEGER NOT NULL,
+              completed_at INTEGER,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              deleted_at INTEGER
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE item_reminders (
+              id TEXT PRIMARY KEY,
+              todo_id TEXT NOT NULL,
+              mode TEXT NOT NULL,
+              at INTEGER,
+              weekdays INTEGER NOT NULL DEFAULT 0,
+              hour INTEGER NOT NULL,
+              minute INTEGER NOT NULL,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              deleted_at INTEGER
+            )
+          ''');
+        },
+      ),
+    );
+    await legacy.close();
+
+    final migrated = await AppDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    final columns = await migrated.rawQuery('PRAGMA table_info(todo_items)');
+    expect(
+      columns.map((r) => r['name'] as String),
+      contains('completed_position'),
+    );
     expect(await migrated.getVersion(), AppDatabase.schemaVersion);
     await migrated.close();
   });
