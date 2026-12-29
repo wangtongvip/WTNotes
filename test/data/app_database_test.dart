@@ -124,10 +124,28 @@ void main() {
     await migrated.close();
   });
 
-  test('从 schema 3 迁移时给 todo_items 补建 completed_position', () async {
+  test('从 schema 3 迁移时补建 completed_position 且保持已完成列表顺序', () async {
     final dir = await Directory.systemTemp.createTemp('wtnotes-migrate-v3');
     addTearDown(() => dir.delete(recursive: true));
     final path = '${dir.path}/legacy.db';
+
+    Future<void> insertTodo(
+      Database db, {
+      required String id,
+      required int status,
+      required int position,
+      int? completedAt,
+      int? deletedAt,
+    }) => db.insert('todo_items', {
+      'id': id,
+      'title': id,
+      'status': status,
+      'position': position,
+      'completed_at': completedAt,
+      'created_at': 1,
+      'updated_at': 1,
+      'deleted_at': deletedAt,
+    });
 
     final legacy = await databaseFactoryFfi.openDatabase(
       path,
@@ -163,6 +181,46 @@ void main() {
               deleted_at INTEGER
             )
           ''');
+          // 旧版已完成列表顺序：completed_at DESC, id ASC。
+          await insertTodo(
+            db,
+            id: 'c-new',
+            status: 1,
+            position: 1024,
+            completedAt: 300,
+          );
+          await insertTodo(
+            db,
+            id: 'c-new-2',
+            status: 1,
+            position: 2048,
+            completedAt: 300,
+          );
+          await insertTodo(
+            db,
+            id: 'c-mid',
+            status: 1,
+            position: 3072,
+            completedAt: 200,
+          );
+          await insertTodo(
+            db,
+            id: 'c-old',
+            status: 1,
+            position: 4096,
+            completedAt: 100,
+          );
+          await insertTodo(
+            db,
+            id: 'c-deleted',
+            status: 1,
+            position: 5120,
+            completedAt: 250,
+            deletedAt: 999,
+          );
+          // 待办的 position 顺序不应受迁移影响。
+          await insertTodo(db, id: 'a-low', status: 0, position: 1024);
+          await insertTodo(db, id: 'a-high', status: 0, position: 2048);
         },
       ),
     );
@@ -177,7 +235,193 @@ void main() {
       columns.map((r) => r['name'] as String),
       contains('completed_position'),
     );
+
+    final completed = await migrated.query(
+      'todo_items',
+      where: 'status = 1 AND deleted_at IS NULL',
+      orderBy:
+          'completed_position IS NULL, completed_position DESC, '
+          'completed_at DESC, id ASC',
+    );
+    expect(completed.map((r) => r['id']), [
+      'c-new',
+      'c-new-2',
+      'c-mid',
+      'c-old',
+    ]);
+    final completedPositions = completed
+        .map((r) => r['completed_position'])
+        .cast<int>()
+        .toList();
+    expect(completedPositions, [5120, 4096, 2048, 1024]);
+    expect(completed.every((r) => r['updated_at'] == 1), isTrue);
+
+    // 软删除的已完成事项同样回填位置。
+    final deleted = await migrated.query(
+      'todo_items',
+      where: 'id = ?',
+      whereArgs: ['c-deleted'],
+    );
+    expect(deleted.single['completed_position'], 3072);
+
+    final active = await migrated.query(
+      'todo_items',
+      where: 'status = 0',
+      orderBy: 'position ASC',
+    );
+    expect(active.map((r) => r['id']), ['a-low', 'a-high']);
+    expect(active.map((r) => r['position']), [1024, 2048]);
     expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+    await migrated.close();
+  });
+
+  test('从 schema 4 迁移时按当前展示顺序回填 completed_position', () async {
+    final dir = await Directory.systemTemp.createTemp('wtnotes-migrate-v4');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/legacy.db';
+
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE todo_items (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              note TEXT,
+              status INTEGER NOT NULL DEFAULT 0,
+              due_date INTEGER,
+              category_id TEXT,
+              position INTEGER NOT NULL,
+              completed_at INTEGER,
+              completed_position INTEGER,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              deleted_at INTEGER
+            )
+          ''');
+          // v4 已有排好序的新完成项，混有旧版未回填的 null 项。
+          // 当前展示顺序：n1、n2（已有位置降序）→ o1、o3、o2（null 按完成时间倒序）。
+          await db.insert('todo_items', {
+            'id': 'n1',
+            'title': 'n1',
+            'status': 1,
+            'position': 1024,
+            'completed_at': 50,
+            'completed_position': 2048,
+            'created_at': 1,
+            'updated_at': 777,
+          });
+          await db.insert('todo_items', {
+            'id': 'n2',
+            'title': 'n2',
+            'status': 1,
+            'position': 2048,
+            'completed_at': 40,
+            'completed_position': 1024,
+            'created_at': 1,
+            'updated_at': 777,
+          });
+          for (final (id, completedAt) in [
+            ('o1', 300),
+            ('o2', 200),
+            ('o3', 300),
+          ]) {
+            await db.insert('todo_items', {
+              'id': id,
+              'title': id,
+              'status': 1,
+              'position': 3072,
+              'completed_at': completedAt,
+              'completed_position': null,
+              'created_at': 1,
+              'updated_at': 777,
+            });
+          }
+        },
+      ),
+    );
+    await legacy.close();
+
+    final migrated = await AppDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    final rows = await migrated.query(
+      'todo_items',
+      where: 'status = 1',
+      orderBy:
+          'completed_position IS NULL, completed_position DESC, '
+          'completed_at DESC, id ASC',
+    );
+    expect(rows.map((r) => r['id']), ['n1', 'n2', 'o1', 'o3', 'o2']);
+    expect(rows.map((r) => r['completed_position']), [
+      5120,
+      4096,
+      3072,
+      2048,
+      1024,
+    ]);
+    expect(rows.every((r) => r['updated_at'] == 777), isTrue);
+    expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+    await migrated.close();
+  });
+
+  test('从 schema 4 迁移时已有位置全部非空则不重写', () async {
+    final dir = await Directory.systemTemp.createTemp('wtnotes-v4-sorted');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/legacy.db';
+
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE todo_items (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              note TEXT,
+              status INTEGER NOT NULL DEFAULT 0,
+              due_date INTEGER,
+              category_id TEXT,
+              position INTEGER NOT NULL,
+              completed_at INTEGER,
+              completed_position INTEGER,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              deleted_at INTEGER
+            )
+          ''');
+          // 用户已在 v4 手动拖拽过的自定义位置，迁移不应改动。
+          for (final (id, completedPosition) in [('q1', 13), ('q2', 4097)]) {
+            await db.insert('todo_items', {
+              'id': id,
+              'title': id,
+              'status': 1,
+              'position': 1024,
+              'completed_at': 1,
+              'completed_position': completedPosition,
+              'created_at': 1,
+              'updated_at': 1,
+            });
+          }
+        },
+      ),
+    );
+    await legacy.close();
+
+    final migrated = await AppDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    final rows = await migrated.query(
+      'todo_items',
+      orderBy: 'completed_position DESC',
+    );
+    expect(rows.map((r) => r['id']), ['q2', 'q1']);
+    expect(rows.map((r) => r['completed_position']), [4097, 13]);
     await migrated.close();
   });
 

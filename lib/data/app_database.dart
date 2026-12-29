@@ -1,12 +1,13 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common/sqlite_api.dart';
+import 'package:wtnotes/data/position_helper.dart';
 
 /// 数据库连接与 schema 管理。
 class AppDatabase {
   AppDatabase._();
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String defaultFileName = 'wtnotes.db';
 
   /// 打开数据库。[path] 与 [factory] 缺省时使用 sqflite 默认实现与默认目录。
@@ -136,6 +137,41 @@ class AppDatabase {
     if (oldVersion < 4) {
       await db.execute(
         'ALTER TABLE todo_items ADD COLUMN completed_position INTEGER',
+      );
+    }
+    if (oldVersion < 5) {
+      await _backfillCompletedPositions(db);
+    }
+  }
+
+  /// 为已完成事项补齐 `completed_position`，保持迁移前的列表排列顺序。
+  ///
+  /// 排序与已完成列表展示一致：已有位置在前按降序，空位置在后按完成时间
+  /// 倒序、id 升序。全部已有位置时不重写，以免破坏用户手动拖拽过的顺序。
+  static Future<void> _backfillCompletedPositions(DatabaseExecutor db) async {
+    final missing = await db.rawQuery(
+      'SELECT 1 FROM todo_items '
+      'WHERE status = 1 AND completed_position IS NULL LIMIT 1',
+    );
+    if (missing.isEmpty) return;
+
+    final rows = await db.query(
+      'todo_items',
+      columns: ['id'],
+      where: 'status = ?',
+      whereArgs: [1],
+      orderBy:
+          'completed_position IS NULL, completed_position DESC, '
+          'completed_at DESC, id ASC',
+    );
+    final positions = PositionHelper.rebalanced(rows.length).reversed
+        .toList(growable: false);
+    for (var i = 0; i < rows.length; i++) {
+      await db.update(
+        'todo_items',
+        {'completed_position': positions[i]},
+        where: 'id = ?',
+        whereArgs: [rows[i]['id']],
       );
     }
   }
