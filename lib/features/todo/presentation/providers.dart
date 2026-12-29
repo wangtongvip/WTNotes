@@ -12,6 +12,7 @@ import 'package:wtnotes/features/item_reminder/presentation/reminder_draft.dart'
 import 'package:wtnotes/features/reminder/presentation/reminder_providers.dart';
 import 'package:wtnotes/features/todo/domain/todo_item.dart';
 import 'package:wtnotes/features/todo/domain/todo_repository.dart';
+import 'package:wtnotes/features/widget/presentation/widget_providers.dart';
 
 export 'package:wtnotes/data/providers.dart'
     show categoryRepositoryProvider, databaseProvider, todoRepositoryProvider;
@@ -284,7 +285,8 @@ class TodoActions {
 
   void _refresh() {
     invalidateTodoData(ref);
-    // 待办变了，提醒文案随之变化，需要重排。
+    // 待办变了，提醒文案随之变化，需要重排；小组件快照也要重发。
     ref.read(reminderSyncProvider.notifier).request();
+    ref.read(widgetSyncProvider.notifier).request();
   }
 }

@@ -9,6 +9,19 @@
 前两者的一致性、以及本文件是否记录了当前版本，由
 `test/core/app_version_test.dart` 守卫。
 
+## 1.0.2 - 2026-12-29
+
+### 新增
+
+- macOS 桌面小组件：新增 WidgetKit 扩展 `RunnerWidget`，支持小 / 中 / 大三种尺寸（分别展示 3 / 5 / 8 条待办），显示待办数量、分类色点与逾期徽标。
+- 小组件交互：点击小组件中的待办条目通过 `wtnotes://todo/<id>` 跳转并打开对应事项编辑弹窗；点击标题栏仅打开 WTNotes。
+- Flutter 侧小组件共享层：快照构建、`wtnotes://` 深链解析、MethodChannel / EventChannel 桥接、去抖发布与数据变更挂钩。
+- macOS 原生桥接：写入小组件快照并触发 `WidgetCenter.reloadAllTimelines()`，注册 `wtnotes` URL scheme 并转发深链事件。
+
+### 说明
+
+- 当前工程为 ad-hoc 签名、无开发者团队：扩展保持沙盒，通过临时例外只读主 App 沙盒内 `Application Support/` 的快照文件；正式分发需改用开发者团队签名与 App Group。
+
 ## 1.0.1 - 2026-12-25
 
 ### 变更

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +15,10 @@ import 'package:wtnotes/features/todo/presentation/providers.dart';
 import 'package:wtnotes/features/todo/presentation/todo_editor_dialog.dart';
 import 'package:wtnotes/features/todo/presentation/todo_list_view.dart';
 import 'package:wtnotes/features/todo/presentation/trash_list_view.dart';
+import 'package:wtnotes/features/widget/domain/deep_link.dart';
+import 'package:wtnotes/features/widget/presentation/widget_providers.dart';
 import 'package:wtnotes/platform/notifications/notification_service.dart';
+import 'package:wtnotes/platform/widget_bridge/widget_bridge_provider.dart';
 import 'package:wtnotes/ui/blurred_dialog.dart';
 import 'package:wtnotes/ui/motion.dart';
 import 'package:wtnotes/ui/layout.dart';
@@ -31,16 +36,22 @@ class TodoShellPage extends ConsumerStatefulWidget {
 class _TodoShellPageState extends ConsumerState<TodoShellPage>
     with WidgetsBindingObserver {
   int _index = 0;
+  StreamSubscription<String>? _linkSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _linkSub = ref.read(deepLinkSourceProvider).links.listen((raw) {
+      final target = parseDeepLink(raw);
+      if (target != null) unawaited(_handleDeepLink(target));
+    }, onError: (Object _) {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
   @override
   void dispose() {
+    _linkSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -50,12 +61,48 @@ class _TodoShellPageState extends ConsumerState<TodoShellPage>
     if (state != AppLifecycleState.resumed) return;
     // 排期只覆盖未来两天，长时间挂后台会耗尽，回到前台需要补排。
     ref.read(reminderSyncProvider.notifier).request();
+    ref.read(widgetSyncProvider.notifier).request();
     ref.invalidate(notificationPermissionProvider);
   }
 
   Future<void> _bootstrap() async {
     ref.read(reminderSyncProvider.notifier).request();
+    ref.read(widgetSyncProvider.notifier).request();
+    // 不阻塞首次启动引导；链接到达后自行打开编辑弹窗。
+    unawaited(_consumeInitialDeepLink());
     await _maybePromptNotifications();
+  }
+
+  Future<void> _consumeInitialDeepLink() async {
+    DeepLinkTarget? target;
+    try {
+      target = await ref.read(initialDeepLinkProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || target == null) return;
+    await _handleDeepLink(target);
+  }
+
+  /// 小组件点击带来的跳转：切到待办页并打开对应事项的编辑弹窗。
+  Future<void> _handleDeepLink(DeepLinkTarget target) async {
+    final id = target.todoId;
+    if (id == null) return;
+
+    TodoItem? item;
+    try {
+      final repo = await ref.read(todoRepositoryProvider.future);
+      item = (await repo.getById(id)).valueOrNull;
+    } catch (_) {
+      item = null;
+    }
+    if (!mounted) return;
+    if (item == null || item.isCompleted) {
+      showToast(context, '该事项已不存在');
+      return;
+    }
+    setState(() => _index = 0);
+    await _openEditor(item: item);
   }
 
   Future<void> _maybePromptNotifications() async {

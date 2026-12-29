@@ -24,5 +24,8 @@ class MainFlutterWindow: NSWindow {
     self.minSize = NSSize(width: 360, height: 480)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    WidgetBridge.shared.register(
+      messenger: flutterViewController.engine.binaryMessenger
+    )
   }
 }

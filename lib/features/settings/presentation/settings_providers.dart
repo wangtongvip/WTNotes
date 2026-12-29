@@ -10,6 +10,7 @@ import 'package:wtnotes/features/category/domain/category_repository.dart';
 import 'package:wtnotes/features/reminder/presentation/reminder_providers.dart';
 import 'package:wtnotes/features/todo/domain/todo_item.dart';
 import 'package:wtnotes/features/todo/presentation/providers.dart';
+import 'package:wtnotes/features/widget/presentation/widget_providers.dart';
 
 /// 分类写操作入口。
 class CategoryActions {
@@ -42,6 +43,7 @@ class CategoryActions {
     if (result.isSuccess) {
       ref.invalidate(categoriesProvider);
       invalidateTodoData(ref);
+      ref.read(widgetSyncProvider.notifier).request();
     }
     return result;
   }
@@ -54,6 +56,7 @@ class CategoryActions {
     if (result.isSuccess) {
       ref.invalidate(categoriesProvider);
       invalidateTodoData(ref);
+      ref.read(widgetSyncProvider.notifier).request();
     }
     return result;
   }
@@ -117,6 +120,7 @@ class BackupActions {
     ref.invalidate(reminderSchedulesProvider);
     ref.invalidate(remindersEnabledProvider);
     ref.read(reminderSyncProvider.notifier).request();
+    ref.read(widgetSyncProvider.notifier).request();
   }
 
   static String _stamp() {

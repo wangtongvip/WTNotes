@@ -2,4 +2,4 @@
 ///
 /// 一致性由 `test/core/app_version_test.dart` 守卫；改版本时两处一起改，
 /// 并在 `CHANGELOG.md` 记下这次改动。
-const String kAppVersion = '1.0.1';
+const String kAppVersion = '1.0.2';

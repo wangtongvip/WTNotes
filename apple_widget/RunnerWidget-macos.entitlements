@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- 备用通道：项目为 ad-hoc 签名、没有开发者团队，无法启用 App Group。
+	     扩展保持沙盒（系统要求 app extension 必须沙盒），仅以临时例外只读主 App 沙盒内的快照目录。 -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+	<array>
+		<string>/Library/Containers/com.wtnotes.wtnotes/Data/Library/Application Support/</string>
+	</array>
+</dict>
+</plist>
