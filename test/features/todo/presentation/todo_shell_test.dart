@@ -381,6 +381,64 @@ void main() {
     expect(cardsAfter, ['A', 'B']);
   });
 
+  testWidgets('拖拽代理不添加带背景的 Material，避免矩形底色溢出圆角卡片', (tester) async {
+    await pumpApp(tester);
+    await createTodo(tester, title: 'A');
+    await createTodo(tester, title: 'B');
+
+    final activeList = tester.widget<ReorderableListView>(
+      inTodoPage(find.byType(ReorderableListView)),
+    );
+    expect(activeList.proxyDecorator, equals(reorderProxyDecorator));
+
+    final drag = await tester.startGesture(
+      tester.getCenter(inTodoPage(find.byType(ReorderDragHandle)).first),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.ancestor(
+        of: find.byType(TodoCard),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.elevation > 0,
+        ),
+      ),
+      findsNothing,
+    );
+    await drag.up();
+    await settleSync(tester);
+  });
+
+  testWidgets('已完成列表同样使用无背景的拖拽代理装饰', (tester) async {
+    await pumpApp(tester);
+    await createTodo(tester, title: 'A');
+    await createTodo(tester, title: 'B');
+    await completeTodoAt(tester, 0);
+    await completeTodoAt(tester, 0);
+    await tester.tap(inNavBar(find.text('已完成')));
+    await tester.pumpAndSettle();
+
+    final completedList = tester.widget<ReorderableListView>(
+      inCompletedPage(find.byType(ReorderableListView)),
+    );
+    expect(completedList.proxyDecorator, equals(reorderProxyDecorator));
+
+    final drag = await tester.startGesture(
+      tester.getCenter(inCompletedPage(find.byType(ReorderDragHandle)).first),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.ancestor(
+        of: find.byType(TodoCard),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.elevation > 0,
+        ),
+      ),
+      findsNothing,
+    );
+    await drag.up();
+    await settleSync(tester);
+  });
+
   testWidgets('删除按钮常驻，触屏设备无需 hover 也能删除', (tester) async {
     await pumpApp(tester);
     await createTodo(tester, title: '写周报');

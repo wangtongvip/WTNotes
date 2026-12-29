@@ -214,6 +214,7 @@ class _CompletedListViewState extends ConsumerState<CompletedListView> {
               }
               return ReorderableListView.builder(
                 buildDefaultDragHandles: false,
+                proxyDecorator: reorderProxyDecorator,
                 padding: const EdgeInsets.only(bottom: AppTokens.s6),
                 itemCount: items.length,
                 onReorderItem: (oldIndex, newIndex) =>

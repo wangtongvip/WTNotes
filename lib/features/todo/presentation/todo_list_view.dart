@@ -268,6 +268,7 @@ class _TodoListViewState extends ConsumerState<TodoListView> {
 
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
+      proxyDecorator: reorderProxyDecorator,
       padding: EdgeInsets.only(bottom: bottomPadding),
       itemCount: items.length,
       onReorderItem: (oldIndex, newIndex) =>

@@ -22,3 +22,23 @@ class ReorderDragHandle extends StatelessWidget {
     );
   }
 }
+
+/// 拖拽中条目的浮起样式。
+///
+/// [ReorderableListView] 默认用带 elevation 的 [Material] 包裹代理条目，而
+/// Material 默认背景是直角矩形，会在圆角卡片四周露出超出边框的底色。这里不
+/// 额外添加 Material，只做轻微缩放，保留卡片自身的圆角背景与阴影。
+Widget reorderProxyDecorator(
+  Widget child,
+  int index,
+  Animation<double> animation,
+) {
+  return AnimatedBuilder(
+    animation: animation,
+    builder: (context, child) => Transform.scale(
+      scale: 1 + 0.015 * Curves.easeOut.transform(animation.value),
+      child: child,
+    ),
+    child: child,
+  );
+}
