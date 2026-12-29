@@ -134,7 +134,9 @@ class AppDatabase {
     if (oldVersion < 3) {
       await _createItemReminderTable(db);
     }
-    if (oldVersion < 4) {
+    // schema 4：completed_position。上次迁移可能已加列但版本号未写入（例如
+    // 中途退出），因此以实际列是否存在为准，重复迁移保持幂等。
+    if (!await _hasColumn(db, 'todo_items', 'completed_position')) {
       await db.execute(
         'ALTER TABLE todo_items ADD COLUMN completed_position INTEGER',
       );
@@ -142,6 +144,19 @@ class AppDatabase {
     if (oldVersion < 5) {
       await _backfillCompletedPositions(db);
     }
+  }
+
+  /// 检查表是否已有指定列。
+  ///
+  /// 上次迁移可能已执行加列但版本号未写入（例如中途退出），再次迁移时需要跳过
+  /// `ALTER TABLE` 避免 duplicate column 错误。
+  static Future<bool> _hasColumn(
+    DatabaseExecutor db,
+    String table,
+    String column,
+  ) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.any((row) => row['name'] == column);
   }
 
   /// 为已完成事项补齐 `completed_position`，保持迁移前的列表排列顺序。

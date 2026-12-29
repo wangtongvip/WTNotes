@@ -275,6 +275,87 @@ void main() {
     await migrated.close();
   });
 
+  test('版本号停留在 3 但列已存在时不重复加列且保留数据', () async {
+    final dir = await Directory.systemTemp.createTemp('wtnotes-migrate-half');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/legacy.db';
+
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          // 上一次迁移已加列但版本号未写入，留下半完成状态。
+          await db.execute('''
+            CREATE TABLE todo_items (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              note TEXT,
+              status INTEGER NOT NULL DEFAULT 0,
+              due_date INTEGER,
+              category_id TEXT,
+              position INTEGER NOT NULL,
+              completed_at INTEGER,
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL,
+              deleted_at INTEGER,
+              completed_position INTEGER
+            )
+          ''');
+          await db.insert('todo_items', {
+            'id': 'a1',
+            'title': '保留事项',
+            'status': 0,
+            'position': 1024,
+            'created_at': 1,
+            'updated_at': 1,
+          });
+          await db.insert('todo_items', {
+            'id': 'c-new',
+            'title': 'c-new',
+            'status': 1,
+            'position': 2048,
+            'completed_at': 500,
+            'created_at': 1,
+            'updated_at': 1,
+          });
+          await db.insert('todo_items', {
+            'id': 'c-old',
+            'title': 'c-old',
+            'status': 1,
+            'position': 3072,
+            'completed_at': 300,
+            'created_at': 1,
+            'updated_at': 1,
+          });
+        },
+      ),
+    );
+    await legacy.close();
+
+    final migrated = await AppDatabase.open(
+      path: path,
+      factory: databaseFactoryFfi,
+    );
+    expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+
+    final active = await migrated.query(
+      'todo_items',
+      where: 'status = 0',
+      orderBy: 'position ASC',
+    );
+    expect(active.map((r) => r['title']), ['保留事项']);
+
+    final completed = await migrated.query(
+      'todo_items',
+      where: 'status = 1',
+      orderBy: 'completed_position DESC',
+    );
+    expect(completed.map((r) => r['id']), ['c-new', 'c-old']);
+    expect(completed.map((r) => r['completed_position']), [2048, 1024]);
+    await migrated.close();
+  });
+
   test('从 schema 4 迁移时按当前展示顺序回填 completed_position', () async {
     final dir = await Directory.systemTemp.createTemp('wtnotes-migrate-v4');
     addTearDown(() => dir.delete(recursive: true));
